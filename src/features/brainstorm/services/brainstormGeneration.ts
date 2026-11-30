@@ -1,4 +1,5 @@
 import { AIService } from '@/services/ai/AIService';
+import { applyResponseRules, getResponseRules } from '@/features/response-rules/responseRules';
 import { AgentOrchestrator, type PipelineInput } from '@/services/ai/AgentOrchestrator';
 import { generateParsedMessages } from '@/services/ai/generateParsedMessages';
 import { createStreamCheckpoint } from '@/services/ai/streamCheckpoint';
@@ -54,6 +55,7 @@ export async function startBrainstormGeneration(request: BrainstormGenerationReq
         update({ messages: liveMessages });
         if (content) checkpoint.schedule(liveMessages);
     };
+    let rules = getResponseRules();
     let status: BrainstormTaskStatus = 'completed';
     let errorMessage: string | undefined;
 
@@ -64,6 +66,7 @@ export async function startBrainstormGeneration(request: BrainstormGenerationReq
         }
         if (stopped()) return;
         service = await AIService.createSession();
+        rules = getResponseRules(service.getSettings()?.responseRules);
         if (stopped()) return;
 
         if (request.pipeline) {
@@ -105,8 +108,10 @@ export async function startBrainstormGeneration(request: BrainstormGenerationReq
     } finally {
         if (isCurrent()) {
             if (current().stopRequested) status = 'stopped';
+            const hadResponse = Boolean(content);
+            if (hadResponse) publish(applyResponseRules(content, rules, 'brainstorm'));
             try {
-                if (content) {
+                if (hadResponse) {
                     checkpoint.schedule(liveMessages);
                 } else {
                     liveMessages = request.previousMessages;
@@ -116,9 +121,9 @@ export async function startBrainstormGeneration(request: BrainstormGenerationReq
                 if (isCurrent()) {
                     await useBrainstormStore.getState().updateChat(chatId, {
                         messages: liveMessages,
-                        ...(!content && request.mode !== 'regeneration' ? { draftImageAssetIds: request.submittedImageIds || [] } : {}),
+                        ...(!hadResponse && request.mode !== 'regeneration' ? { draftImageAssetIds: request.submittedImageIds || [] } : {}),
                     });
-                    if (!content && request.mode !== 'regeneration') {
+                    if (!hadResponse && request.mode !== 'regeneration') {
                         useBrainstormStore.getState().restoreDraft(chatId, request.submittedInput || '');
                     }
                 }

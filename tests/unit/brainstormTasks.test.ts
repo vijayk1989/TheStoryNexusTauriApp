@@ -5,6 +5,7 @@ import { useBrainstormStore } from '@/features/brainstorm/stores/useBrainstormSt
 import { useBrainstormTaskStore } from '@/features/brainstorm/stores/useBrainstormTaskStore';
 import type { AIChat, ChatMessage } from '@/types/story';
 import { resetTestDb } from './testDb';
+import { createBrailleSpaceRule } from '@/features/response-rules/responseRules';
 
 const model = { id: 'local/fixture', name: 'Fixture', provider: 'local' as const };
 const first: AIChat = { id: 'first-chat', storyId: 'task-story', title: 'First chat', messages: [], createdAt: new Date() };
@@ -46,6 +47,47 @@ describe('background Brainstorm tasks', () => {
         }));
     });
     afterEach(() => vi.unstubAllGlobals());
+
+    test('cleans completed responses once across chunks, preserves outgoing prompts, and snapshots rules', async () => {
+        const rule = { ...createBrailleSpaceRule(), pattern: 'raw\\u2800text', replacement: 'clean' };
+        await db.aiSettings.update('task-settings', { responseRules: [rule] });
+        const input = request();
+        input.messagesBeforeReply[0].content = 'raw\u2800text';
+        input.config!.scenebeat = 'raw\u2800text';
+        const running = startBrainstormGeneration(input);
+        await vi.waitFor(() => expect(streams).toHaveLength(1));
+        const sent = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+        expect(JSON.stringify(sent.messages)).toContain('raw\u2800text');
+        streams[0].controller.enqueue(encode('raw\u2800'));
+        await vi.waitFor(() => expect(useBrainstormTaskStore.getState().tasks[first.id].messages.at(-1)?.content).toBe('raw\u2800'));
+        await db.aiSettings.update('task-settings', { responseRules: [{ ...rule, replacement: 'later' }] });
+        finish(0, 'text');
+        await running;
+        expect((await db.aiChats.get(first.id))?.messages.map(message => message.content)).toEqual(['raw\u2800text', 'clean']);
+    });
+
+    test('keeps an assistant message when rules remove the entire response', async () => {
+        await db.aiSettings.update('task-settings', { responseRules: [{ ...createBrailleSpaceRule(), pattern: '.+', replacement: '' }] });
+        const running = startBrainstormGeneration(request());
+        await vi.waitFor(() => expect(streams).toHaveLength(1));
+        finish(0, 'Remove this');
+        await running;
+        expect((await db.aiChats.get(first.id))?.messages.at(-1)).toMatchObject({ role: 'assistant', content: '' });
+        expect(useBrainstormTaskStore.getState().tasks[first.id].status).toBe('completed');
+    });
+
+    test.each(['stopped', 'failed'])('cleans retained partial text once when a response is %s', async status => {
+        await db.aiSettings.update('task-settings', { responseRules: [createBrailleSpaceRule(), { ...createBrailleSpaceRule(), id: 'expand', pattern: 'x', replacement: 'xx' }] });
+        const running = startBrainstormGeneration(request());
+        await vi.waitFor(() => expect(streams).toHaveLength(1));
+        streams[0].controller.enqueue(encode('x\u2800x'));
+        await vi.waitFor(() => expect(useBrainstormTaskStore.getState().tasks[first.id].messages.at(-1)?.content).toBe('x\u2800x'));
+        if (status === 'stopped') useBrainstormTaskStore.getState().stop(first.id);
+        else streams[0].controller.error(new Error('Disconnected'));
+        await running;
+        expect(useBrainstormTaskStore.getState().tasks[first.id].status).toBe(status);
+        expect((await db.aiChats.get(first.id))?.messages.at(-1)?.content).toBe('xx xx');
+    });
 
     test('finishes in the original chat after another chat is selected', async () => {
         const running = startBrainstormGeneration(request());
@@ -134,9 +176,9 @@ describe('background Brainstorm tasks', () => {
         const running = startBrainstormGeneration({ ...request(), mode: 'pipeline', pipeline: { id: 'task-pipeline', input: { scenebeat: 'Write an idea.' } } });
         await vi.waitFor(() => expect(streams).toHaveLength(1));
         useBrainstormStore.getState().selectChat(second);
-        finish(0, 'A pipeline idea.');
+        finish(0, 'A\u2800pipeline idea.');
         await running;
-        expect(useBrainstormTaskStore.getState().tasks[first.id]).toMatchObject({ status: 'completed', currentStep: 0, currentAgentName: 'Task writer', stepResults: [{ output: 'A pipeline idea.' }] });
+        expect(useBrainstormTaskStore.getState().tasks[first.id]).toMatchObject({ status: 'completed', currentStep: 0, currentAgentName: 'Task writer', stepResults: [{ output: 'A\u2800pipeline idea.' }] });
         expect((await db.aiChats.get(first.id))?.messages.at(-1)?.content).toBe('A pipeline idea.');
         expect(useBrainstormStore.getState().selectedChat?.id).toBe(second.id);
     });

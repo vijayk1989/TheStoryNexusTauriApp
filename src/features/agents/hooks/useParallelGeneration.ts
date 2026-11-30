@@ -3,8 +3,10 @@ import { AllowedModel, Prompt, PromptMessage, PromptParserConfig, PromptReasonin
 import { aiService } from '@/services/ai/AIService';
 import { createPromptParser } from '@/features/prompts/services/promptParser';
 import { db } from '@/services/database';
+import { applyResponseRules, getResponseRules, hasItalicResponseRule } from '@/features/response-rules/responseRules';
 
 export interface ParallelResponse {
+    formatResponseItalics?: boolean;
     model: AllowedModel;
     text: string;
     status: 'pending' | 'streaming' | 'complete' | 'error';
@@ -52,10 +54,11 @@ export function useParallelGeneration(): UseParallelGenerationReturn {
         min_p?: number,
         reasoning?: PromptReasoningSettings
     ): Promise<void> => {
+        const rules = getResponseRules(aiService.getSettings()?.responseRules);
         // Update status to streaming
         setResponses(prev => {
             const copy = [...prev];
-            copy[index] = { ...copy[index], model: aiService.getGenerationModel(model), status: 'streaming' };
+            copy[index] = { ...copy[index], model: aiService.getGenerationModel(model), status: 'streaming', formatResponseItalics: hasItalicResponseRule(rules, 'sceneBeat') };
             return copy;
         });
 
@@ -163,6 +166,10 @@ export function useParallelGeneration(): UseParallelGenerationReturn {
                 };
                 return copy;
             });
+        } finally {
+            setResponses(prev => prev.map((item, slot) => slot === index
+                ? { ...item, text: item.text ? applyResponseRules(item.text, rules, 'sceneBeat') : '' }
+                : item));
         }
     }, []);
 

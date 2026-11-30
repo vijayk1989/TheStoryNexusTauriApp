@@ -35,6 +35,35 @@ test.describe("main Lexical editor", () => {
     expect(snapshot.plainText).toContain("Mara Venn");
   });
 
+  test('edits, previews, orders, and persists global response rules', async ({ page }) => {
+    await page.getByRole('button', { name: 'Response Rules', exact: true }).filter({ visible: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Response Rules', exact: true });
+    await expect(panel.getByRole('group')).toHaveCount(3);
+    const firstRule = panel.getByRole('group', { name: 'Rule 1', exact: true });
+    await expect(firstRule.getByLabel('Find pattern', { exact: true })).toHaveValue('\\u2800');
+    await expect(firstRule.getByLabel('Replacement', { exact: true })).toHaveValue(' ');
+    await expect(panel.getByLabel('Result', { exact: true })).toHaveValue('Hello world');
+    await firstRule.getByLabel('Find pattern', { exact: true }).fill('[');
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Save rules' })).toBeDisabled();
+    await firstRule.getByLabel('Find pattern', { exact: true }).fill('\\u2800');
+    await panel.getByRole('button', { name: 'Add rule', exact: true }).click();
+    const added = panel.getByRole('group', { name: 'Rule 4', exact: true });
+    await added.getByLabel('Name', { exact: true }).fill('Replace world');
+    await added.getByLabel('Find pattern', { exact: true }).fill('world');
+    await added.getByLabel('Replacement', { exact: true }).fill('reader');
+    await expect(panel.getByLabel('Result', { exact: true })).toHaveValue('Hello reader');
+    await panel.getByRole('button', { name: 'Move rule 4 up' }).click();
+    await panel.getByRole('button', { name: 'Move rule 3 up' }).click();
+    await panel.getByRole('button', { name: 'Move rule 2 up' }).click();
+    await expect(panel.getByRole('group', { name: 'Rule 1', exact: true }).getByLabel('Name', { exact: true })).toHaveValue('Replace world');
+    await panel.getByRole('button', { name: 'Save rules' }).click();
+    await expect(page.getByText('Response rules saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Response Rules', exact: true }).filter({ visible: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Response Rules', exact: true }).getByRole('group', { name: 'Rule 1', exact: true }).getByLabel('Name', { exact: true })).toHaveValue('Replace world');
+  });
+
   test("copies the whole chapter from Download and pastes rich text without generation controls", async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await acceptProseFixture(page);

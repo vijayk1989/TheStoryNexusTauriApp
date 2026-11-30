@@ -164,6 +164,7 @@ export default function BasicsGuide({ onOpenStartupWizard }: { onOpenStartupWiza
                         <ToolItem name="Brainstorm" body="Chat about ideas, manage brainstorm chats, and extract lore JSON." />
                         <ToolItem name="Lorebook" body="Create and manage characters, places, events, and other context." />
                         <ToolItem name="Prompts" body="Edit prompt templates and allowed models." />
+                        <ToolItem name="Response Rules" body="Save ordered rules for finished SceneBeat and Brainstorm responses. Presets replace braille blanks, turn em dashes into commas, and format paired asterisks as italics. Save rules to use them on future responses, or select manuscript text and choose Apply response rules in the selection menu. Outgoing prompts are never processed." />
                         <ToolItem name="Agents" body="Create reusable agents and multi-step pipelines." />
                     </div>
                 </GuideStep>

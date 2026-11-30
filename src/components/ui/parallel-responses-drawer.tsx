@@ -30,6 +30,7 @@ import {
     Save
 } from "lucide-react";
 import { SaveDraftDialog } from "@/features/drafts/components/SaveDraftDialog";
+import { ResponseTextPreview } from '@/features/response-rules/ResponseTextPreview';
 
 interface ParallelResponsesDrawerProps {
     open: boolean;
@@ -209,7 +210,7 @@ export function ParallelResponsesDrawer({
                                         ) : response.text ? (
                                             <div className="p-3 bg-muted/30 rounded-md max-h-64 overflow-y-auto">
                                                 <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                                                    {response.text}
+                                                    <ResponseTextPreview text={response.text} italics={response.status === 'complete' && response.formatResponseItalics} />
                                                 </p>
                                                 {response.status === 'streaming' && (
                                                     <span className="inline-block w-2 h-4 bg-primary animate-pulse ml-0.5" />

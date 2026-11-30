@@ -12,6 +12,7 @@ import {
     normalizeLocalModels,
 } from './localRuntime';
 import { createThinkingStreamFilter } from '@/lib/thinking';
+import { ensureResponseRuleDefaults } from '@/features/response-rules/responseRuleDefaults';
 
 export class AIService {
     private static instance: AIService;
@@ -58,6 +59,7 @@ export class AIService {
         // Load or create settings
         const settings = await db.aiSettings.toArray();
         this.settings = this.selectSettings(settings) || await this.createInitialSettings();
+        this.settings = await ensureResponseRuleDefaults(this.settings.id) || this.settings;
         // Initialize provider clients/values based on loaded settings
         this.initializeOpenAI();
         this.initializeOpenRouter();

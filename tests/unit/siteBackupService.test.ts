@@ -4,10 +4,48 @@ import { db } from "@/services/database";
 import { createSiteBackupPayload, siteBackupService } from "@/services/siteBackupService";
 import type { AgentPreset, PipelinePreset } from "@/types/story";
 import { resetTestDb } from "./testDb";
+import { createBrailleSpaceRule } from '@/features/response-rules/responseRules';
 
 describe("siteBackupService", () => {
   beforeEach(async () => {
     await resetTestDb();
+  });
+
+  test('backs up response rules without secrets and merges them without duplicating rules', async () => {
+    await seedBackupGraph();
+    const rule = { ...createBrailleSpaceRule(), id: 'custom', name: 'Custom cleanup', pattern: 'x', replacement: 'y', action: 'italic' as const };
+    await db.aiSettings.update('unit-settings', { responseRules: [rule] });
+    const { backup } = await createSiteBackupPayload();
+    expect(backup.data.responseRules).toEqual([rule]);
+    expect(JSON.stringify(backup)).not.toContain('should-not-export');
+    await db.aiSettings.update('unit-settings', { responseRules: [] });
+    await siteBackupService.importSiteBackup(JSON.stringify(backup));
+    await siteBackupService.importSiteBackup(JSON.stringify(backup));
+    const settings = await db.aiSettings.get('unit-settings');
+    expect(settings?.responseRules).toHaveLength(1);
+    expect(settings?.responseRules?.[0]).toMatchObject({ pattern: 'x', replacement: 'y', action: 'italic' });
+    expect(settings?.openaiKey).toBe('should-not-export');
+  });
+
+  test('rejects malformed imported response rules before adding content', async () => {
+    await seedBackupGraph();
+    const { backup } = await createSiteBackupPayload();
+    backup.data.responseRules = [{ ...createBrailleSpaceRule(), pattern: '[' }];
+    await expect(siteBackupService.importSiteBackup(JSON.stringify(backup))).rejects.toThrow('Invalid response rules');
+    expect(await db.stories.count()).toBe(1);
+  });
+
+  test('restores an empty rule list and preserves intentionally repeated rules', async () => {
+    await seedBackupGraph();
+    await db.aiSettings.update('unit-settings', { responseRules: [] });
+    const { backup } = await createSiteBackupPayload();
+    await db.aiSettings.update('unit-settings', { responseRules: undefined });
+    await siteBackupService.importSiteBackup(JSON.stringify(backup));
+    expect((await db.aiSettings.get('unit-settings'))?.responseRules).toEqual([]);
+    backup.data.responseRules = [createBrailleSpaceRule(), { ...createBrailleSpaceRule(), id: 'repeat' }];
+    await siteBackupService.importSiteBackup(JSON.stringify(backup));
+    await siteBackupService.importSiteBackup(JSON.stringify(backup));
+    expect((await db.aiSettings.get('unit-settings'))?.responseRules).toHaveLength(2);
   });
 
   test("exports written content while excluding API settings and image bytes", async () => {

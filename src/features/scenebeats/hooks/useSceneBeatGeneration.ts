@@ -6,6 +6,7 @@
  * useParallelGeneration for advanced generation modes.
  */
 import { useCallback } from 'react';
+import { applyResponseRules, getResponseRules, hasItalicResponseRule } from '@/features/response-rules/responseRules';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext.js';
 import {
     $createParagraphNode,
@@ -70,6 +71,7 @@ export function useSceneBeatGeneration(store: SceneBeatInstanceStoreApi) {
     }, [editor, store]);
 
     const createRecovery = useCallback(() => {
+        const rules = getResponseRules(useAIStore.getState().settings?.responseRules);
         const checkpoint = createStreamCheckpoint(async (snapshot: {
             generatedContent: string;
             generationMetadata: ReturnType<typeof captureProseGeneration> | undefined;
@@ -84,9 +86,9 @@ export function useSceneBeatGeneration(store: SceneBeatInstanceStoreApi) {
             }
         }, (error) => console.error('Error checkpointing SceneBeat:', error));
 
-        const save = () => {
+        const save = (force = false) => {
             const { streamedText, generationMetadata } = store.getState();
-            if (streamedText) checkpoint.schedule({ generatedContent: streamedText, generationMetadata, accepted: false });
+            if (streamedText || force) checkpoint.schedule({ generatedContent: streamedText, generationMetadata, accepted: false });
         };
 
         return {
@@ -96,7 +98,13 @@ export function useSceneBeatGeneration(store: SceneBeatInstanceStoreApi) {
                 save();
             },
             async finish() {
-                save();
+                const rawText = store.getState().streamedText;
+                if (rawText) {
+                    const metadata = store.getState().generationMetadata;
+                    store.setState({ streamedText: applyResponseRules(rawText, rules, 'sceneBeat'),
+                        generationMetadata: metadata ? { ...metadata, formatResponseItalics: hasItalicResponseRule(rules, 'sceneBeat') } : undefined });
+                    save(true);
+                }
                 try {
                     await checkpoint.flush();
                 } catch (error) {
@@ -467,7 +475,8 @@ export function useSceneBeatGeneration(store: SceneBeatInstanceStoreApi) {
             store.setState({ showParallelDrawer: true, parallelGenerationMetadata: undefined });
             const config = createPromptConfig(selectedPrompt);
             await parallelHook.generateParallel(config, selectedPrompt.parallelModels, (messages, prompt) => {
-                store.setState({ parallelGenerationMetadata: captureProseGeneration(source, prompt, messages, undefined, 'parallel') });
+                store.setState({ parallelGenerationMetadata: { ...captureProseGeneration(source, prompt, messages, undefined, 'parallel'),
+                    formatResponseItalics: hasItalicResponseRule(getResponseRules(useAIStore.getState().settings?.responseRules), 'sceneBeat') } });
             });
         } catch (error) {
             console.error('Error in parallel generation:', error);

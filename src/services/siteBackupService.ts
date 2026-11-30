@@ -1,4 +1,7 @@
 import { db } from "@/services/database";
+import { aiService } from '@/services/ai/AIService';
+import { useAIStore } from '@/features/ai/stores/useAIStore';
+import { getResponseRules, isResponseRule } from '@/features/response-rules/responseRules';
 import { flushBrainstormInputs } from '@/features/brainstorm/services/brainstormInputPersistence';
 import { exportChatImages, importChatImages, remapChatImages, type ChatImageBackup } from '@/features/brainstorm/services/chatImageBackup';
 import { clearLastEditorTarget } from "@/features/editor/utils/lastEditorTarget";
@@ -19,12 +22,14 @@ import type {
     Story,
     Template,
     TimelineEvent,
+    ResponseRule,
 } from "@/types/story";
 
 const SITE_BACKUP_TYPE = "story-nexus-site-backup";
 const SITE_BACKUP_VERSION = "1.1";
 
 interface SiteBackupData {
+    responseRules?: ResponseRule[];
     chatImages?: ChatImageBackup[];
     stories: Story[];
     chapters: Chapter[];
@@ -74,6 +79,7 @@ export interface SiteBackupImportResult extends SiteBackupSummary {
 export async function createSiteBackupPayload(): Promise<{ backup: SiteBackupFile; summary: SiteBackupSummary }> {
     await flushBrainstormInputs();
     const data: SiteBackupData = {
+        responseRules: getResponseRules((await db.aiSettings.toCollection().first())?.responseRules),
         stories: await db.stories.toArray(),
         chapters: await db.chapters.toArray(),
         lorebookEntries: (await db.lorebookEntries.toArray()).map(normalizeLorebookEntry),
@@ -379,6 +385,7 @@ export const siteBackupService = {
         await db.transaction(
             "rw",
             [
+                db.aiSettings,
                 db.mediaAssets,
                 db.mediaBlobs,
                 db.stories,
@@ -413,8 +420,34 @@ export const siteBackupService = {
                 await db.agentPresets.bulkAdd(agentPresets);
                 await db.pipelinePresets.bulkAdd(pipelinePresets);
                 await db.pipelineExecutions.bulkAdd(pipelineExecutions);
+                if (sourceData.responseRules) {
+                    const settings = await db.aiSettings.toArray();
+                    const localRules = getResponseRules(settings[0]?.responseRules ?? []);
+                    const signature = (rule: ResponseRule) => JSON.stringify([
+                        rule.name, rule.pattern, rule.flags, rule.replacement, rule.enabled, rule.sceneBeat, rule.brainstorm, rule.action || 'replace',
+                    ]);
+                    const seen = new Map<string, number>();
+                    for (const rule of sourceData.responseRules) {
+                        const key = signature(rule);
+                        const count = (seen.get(key) || 0) + 1;
+                        seen.set(key, count);
+                        if (localRules.filter(local => signature(local) === key).length < count) {
+                            localRules.push({ ...rule, id: crypto.randomUUID() });
+                        }
+                    }
+                    if (settings.length) {
+                        for (const item of settings) await db.aiSettings.update(item.id, { responseRules: localRules, responseRulesSeedVersion: 1 });
+                    } else {
+                        await db.aiSettings.add({ id: crypto.randomUUID(), createdAt: new Date(), availableModels: [], responseRules: localRules, responseRulesSeedVersion: 1 });
+                    }
+                }
             }
         );
+
+        if (sourceData.responseRules) {
+            const settings = await aiService.refreshSettingsFromDatabase();
+            useAIStore.setState({ settings });
+        }
 
         return {
             stories: stories.length,
@@ -489,6 +522,10 @@ function parseBackup(jsonData: string): SiteBackupFile {
     if (parsed.type !== SITE_BACKUP_TYPE || !parsed.data) {
         throw new Error("Invalid Site Backup file");
     }
+    if (parsed.data.responseRules !== undefined &&
+        (!Array.isArray(parsed.data.responseRules) || !parsed.data.responseRules.every(isResponseRule))) {
+        throw new Error('Invalid response rules in Site Backup.');
+    }
     for (const prompt of parsed.data.prompts || []) {
         if (prompt.promptType === 'universal_system' && !validatePromptMessages(prompt.messages, prompt.promptType)) {
             throw new Error('Universal system prompts must contain exactly one non-empty system message.');
@@ -499,6 +536,7 @@ function parseBackup(jsonData: string): SiteBackupFile {
         type: SITE_BACKUP_TYPE,
         exportDate: parsed.exportDate || new Date().toISOString(),
         data: {
+            responseRules: parsed.data.responseRules,
             chatImages: parsed.data.chatImages || [],
             stories: parsed.data.stories || [],
             chapters: parsed.data.chapters || [],

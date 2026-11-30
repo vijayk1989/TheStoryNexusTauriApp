@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { BookOpen, Maximize, Minimize, User, StickyNote, MoreVertical, FileText, Settings, HelpCircle, ScrollText, Book, Settings2, Clock, MessageSquarePlus, Bot, ImageIcon, Wrench, Palette, Pencil, Loader2 } from "lucide-react";
+import { BookOpen, Maximize, Minimize, User, StickyNote, MoreVertical, FileText, Settings, HelpCircle, ScrollText, Book, Settings2, Clock, MessageSquarePlus, Bot, ImageIcon, Wrench, Palette, Pencil, Loader2, Regex } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MainLexicalEditor } from "@/components/editor/mainLexicalEditor";
 import { ChapterOutline } from "./ChapterOutline";
@@ -48,8 +48,9 @@ import { ThemeSettingsPanel } from "@/features/theme/components/ThemeSettingsPan
 import { addOpenPromptsPanelListener } from "@/features/prompts/utils/openPromptsPanel";
 import { useStoryStore } from "@/features/stories/stores/useStoryStore";
 import { assetReference, resolveAssetDisplayUrl } from "@/features/images/services/assetStorage";
+import { ResponseRulesPanel } from '@/features/response-rules/ResponseRulesPanel';
 
-type ToolPanelType = "chapterOutline" | "chapterPOV" | "chapterNotes" | "drafts" | "aiSettings" | "guide" | "prompts" | "lorebook" | "timeline" | "agents" | "promptDefaults" | "simpleWriteSettings" | "brainstorm" | "imageGallery" | "themeSettings" | "miscSettings" | null;
+type ToolPanelType = "chapterOutline" | "chapterPOV" | "chapterNotes" | "drafts" | "aiSettings" | "guide" | "prompts" | "lorebook" | "timeline" | "agents" | "promptDefaults" | "responseRules" | "simpleWriteSettings" | "brainstorm" | "imageGallery" | "themeSettings" | "miscSettings" | null;
 
 interface StoryEditorProps {
     onSiteDataChanged?: (preferredStoryId?: string | null) => Promise<void> | void;
@@ -307,6 +308,11 @@ export function StoryEditor({ onSiteDataChanged, onOpenStartupWizard }: StoryEdi
                 <span className="truncate">Agents</span>
             </Button>
 
+            <Button variant={openPanel === "responseRules" ? "default" : "outline"} size="sm" className="justify-start w-full" onClick={() => handleOpenPanel("responseRules")}>
+                <Regex className="h-4 w-4 mr-2 shrink-0" />
+                <span className="truncate">Response Rules</span>
+            </Button>
+
             <ToolSectionLabel>Settings</ToolSectionLabel>
             <Button
                 variant={openPanel === "aiSettings" ? "default" : "outline"}
@@ -441,6 +447,10 @@ export function StoryEditor({ onSiteDataChanged, onOpenStartupWizard }: StoryEdi
                         <DropdownMenuItem onClick={() => handleOpenPanel("agents")}>
                             <Bot className="h-4 w-4 mr-2" />
                             Agents
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleOpenPanel("responseRules")}>
+                            <Regex className="h-4 w-4 mr-2" />
+                            Response Rules
                         </DropdownMenuItem>
 
                         <DropdownMenuSeparator />
@@ -664,6 +674,14 @@ export function StoryEditor({ onSiteDataChanged, onOpenStartupWizard }: StoryEdi
                             {isPromptsExpanded ? <PromptsManager /> : <PromptsPanel />}
                         </div>
                     </div>
+                </SheetContent>
+            </Sheet>
+
+            {/* Response Rules Sheet */}
+            <Sheet open={openPanel === "responseRules"} onOpenChange={(open) => !open && setOpenPanel(null)}>
+                <SheetContent side="right" className="h-[100vh] w-full md:min-w-[500px] md:w-[560px]">
+                    <SheetHeader><SheetTitle>Response Rules</SheetTitle></SheetHeader>
+                    <div className="overflow-y-auto h-[calc(100vh-80px)] px-2 pt-2"><ResponseRulesPanel /></div>
                 </SheetContent>
             </Sheet>
 

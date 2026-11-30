@@ -4180,7 +4180,7 @@ dependencies = [
 
 [[package]]
 name = "thestorynexus"
-version = "1.2.12"
+version = "1.2.13"
 dependencies = [
  "serde",
  "serde_json",

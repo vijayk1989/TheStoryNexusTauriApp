@@ -175,7 +175,10 @@ export const useAIStore = create<AIState>((set, get) => ({
                 throw new Error("No settings found in database");
             }
             
-            await db.aiSettings.update(currentSettings.id, defaults);
+            await db.aiSettings.update(currentSettings.id, {
+                ...defaults,
+                ...(defaults.responseRules !== undefined ? { responseRulesSeedVersion: 1 } : {}),
+            });
             
             const updatedSettings = await aiService.refreshSettingsFromDatabase();
             set({ settings: updatedSettings, isLoading: false });

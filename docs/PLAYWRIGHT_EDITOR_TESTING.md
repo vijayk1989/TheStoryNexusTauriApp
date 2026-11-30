@@ -2,6 +2,32 @@
 
 Phase 1 adds browser-level regression coverage for the Vite app, focused on the clean Lexical editor.
 
+## Response rules
+
+Open **Response Rules** in the editor's right tool rail (or the mobile tools menu). Rules are global, stored in `AISettings.responseRules` in IndexedDB, and run in list order. Add, edit, enable/disable, reorder, or delete rules, then choose **Save rules**. Each rule selects SceneBeat, Brainstorm, or both. Patterns use JavaScript regex syntax without surrounding slashes; flags and replacement strings are separate fields. Capture replacements such as `$1` and `$&` are supported. Invalid patterns/flags block saving. The preview uses unsaved edits and labels an empty replacement separately from one normal space.
+
+The initial saved rule set contains three enabled rules for both SceneBeat and Brainstorm: braille blanks (`U+2800`, pattern `\u2800`, flag `g`) to normal spaces; em dashes (`[ \t]*—[ \t]*`) to `, `; and paired single asterisks to italic formatting with replacement `$1`. These are created automatically when AI settings initialize, with no Add or Save step required. The em-dash rule preserves ordinary hyphens and paragraph breaks and performs a literal punctuation substitution, not a grammar rewrite. The italic preset leaves unmatched markers, escaped opening asterisks, double-asterisk bold markers, and list markers alone.
+
+Existing installations receive any missing initial presets once. Equivalent saved rules (including disabled rules) are preserved, along with custom rules and their order. `AISettings.responseRulesSeedVersion` records initialization so subsequent edits/deletions are respected and presets are not recreated on every launch. Explicitly saving or importing a rule list marks it initialized. Preset buttons remain available for adding further copies if wanted.
+
+Rules support **Replace text** and **Format replacement as italics** actions. Italic actions retain Markdown `*...*` in stored textual responses so Brainstorm can render them. A SceneBeat generation snapshots whether italic rendering was enabled in `generationMetadata.formatResponseItalics`. Finished SceneBeat/parallel previews render that markup; acceptance creates editable Lexical italic text nodes, removing the markers and preserving paragraph structure. Changing the current rule list does not change how an already-generated response is accepted. Prompt and pipeline diagnostics retain the original text. The preview includes a formatted result for italic actions. This feature handles single-asterisk inline emphasis, not a full Markdown document conversion.
+
+A saved empty list disables all cleanup. Rule configuration is captured when generation starts, so edits affect later requests. Rules run once after the response ends, including Stop and stream failures with partial text, before the final persistence flush. Live checkpoints retain raw partial text until finalization; reloading during generation recovers that checkpoint without reprocessing it.
+
+Normal SceneBeat generation, regeneration, parallel model responses, and the selected final pipeline output use the SceneBeat target. Brainstorm submission, regeneration, and final pipeline output use the Brainstorm target. Outgoing prompts, user messages, system instructions, and intermediate agent results are never processed. Existing content changes only through the explicit selection action. Cleaned saved responses can naturally become conversation history or story context in future requests; request construction itself never applies rules. Prompt diagnostics and agent step diagnostics retain their original text.
+
+Select manuscript text and choose **Apply response rules** (the regex icon in the floating selection toolbar) to apply saved, enabled SceneBeat rules locally. No generation request is made. Replacements are confined to selected text and operate within each paragraph/inline parent, preserving paragraph breaks, existing styles and formatting, and generated-prose attribution. Italic matches create actual formatting; bold text inside an italic capture remains bold. Disabled prose and SceneBeat instruction nodes are excluded. Undo/redo and normal autosave apply to the edit.
+
+Site Backup exports only the rule list alongside content, without API settings or keys. Import validates rules and appends missing rules while preserving local rules. Older backups without rules remain supported.
+
+```powershell
+npx.cmd playwright test tests/response-rules.spec.ts tests/stream-recovery.spec.ts --project=chromium
+npm.cmd run test:e2e:editor
+npm.cmd run test:unit
+```
+
+The deterministic response fixtures use local model configuration and block paid providers. They verify cleanup across streamed chunks, generation/regeneration, unchanged outgoing prompts, accepted prose, and reload persistence. Unit tests also cover ordered replacements, flags/captures, target selection, disabled/invalid rules, an entirely removed response, rule snapshots, parallel responses, unchanged intermediate pipeline output, and backup validation/merging. The real LM Studio lane remains `npm.cmd run test:e2e:llm` and aborts if its local server or model is unavailable.
+
 ## Commands
 
 ```powershell

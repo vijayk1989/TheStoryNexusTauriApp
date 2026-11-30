@@ -11,6 +11,7 @@ import {
     type Spread,
 } from "lexical";
 import type { ProseGenerationMetadata } from "@/types/story";
+import { parseResponseItalics } from '@/features/response-rules/formattedResponse';
 
 type SerializedGeneratedProseNode = Spread<{
     type: "generated-prose";
@@ -145,7 +146,9 @@ export function $createAcceptedProse(text: string, generation?: ProseGenerationM
     if (!generation) return $createParagraphNode().append($createTextNode(text));
     const block = $createGeneratedProseNode(generation);
     for (const paragraph of text.trim().split(/\n\s*\n/)) {
-        block.append($createParagraphNode().append($createTextNode(paragraph.replace(/\s*\r?\n\s*/g, " "))));
+        const text = paragraph.replace(/\s*\r?\n\s*/g, " ");
+        const runs = generation.formatResponseItalics ? parseResponseItalics(text) : [{ text, format: 0 }];
+        block.append($createParagraphNode().append(...runs.map(run => $createTextNode(run.text).setFormat(run.format))));
     }
     return block;
 }

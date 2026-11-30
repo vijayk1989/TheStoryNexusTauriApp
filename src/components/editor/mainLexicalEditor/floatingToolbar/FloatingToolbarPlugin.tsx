@@ -23,6 +23,7 @@ import {
     $isTextNode,
     COMMAND_PRIORITY_LOW,
     FORMAT_TEXT_COMMAND,
+    HISTORY_PUSH_TAG,
     SELECTION_CHANGE_COMMAND,
     getDOMSelection,
     type LexicalEditor,
@@ -36,6 +37,7 @@ import {
     Square,
     Underline,
     Wand2,
+    Regex,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -50,6 +52,10 @@ import { setFloatingElemPosition } from "../utils/setFloatingElemPosition";
 import { ConfirmRewritePanel } from "./ConfirmRewritePanel";
 import { CustomRewritePanel } from "./CustomRewritePanel";
 import { useSelectionAiRewrite } from "./useSelectionAiRewrite";
+import { useAIStore } from '@/features/ai/stores/useAIStore';
+import { getResponseRules } from '@/features/response-rules/responseRules';
+import { $applySelectionResponseRules } from './applySelectionResponseRules';
+import { toast } from 'react-toastify';
 
 /* ─── inner toolbar ────────────────────────────────────────── */
 
@@ -250,6 +256,17 @@ function TextFormatFloatingToolbar({
                             </Button>
 
                             <Separator orientation="vertical" className="mx-1 h-6" />
+
+                            <Button variant="outline" size="sm" disabled={ai.isGenerating}
+                                onMouseDown={event => event.preventDefault()}
+                                onClick={() => editor.update(() => {
+                                    const changed = $applySelectionResponseRules(getResponseRules(useAIStore.getState().settings?.responseRules));
+                                    if (!changed) toast.info('No response rules matched the selected text');
+                                }, { tag: HISTORY_PUSH_TAG })}
+                                title="Apply enabled SceneBeat response rules to selected text"
+                                aria-label="Apply response rules">
+                                <Regex className="h-4 w-4" />
+                            </Button>
 
                             {/* AI section */}
                             {!ai.isGenerating ? (

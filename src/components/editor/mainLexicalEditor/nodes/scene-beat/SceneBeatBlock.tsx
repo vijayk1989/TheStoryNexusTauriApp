@@ -9,6 +9,7 @@ import { SceneBeatDialogs } from "./SceneBeatDialogs";
 import { useSceneBeatLifecycle } from "./useSceneBeatLifecycle";
 import { SCENE_BEAT_NODE_KEY_ATTR } from "./insertSceneBeat";
 import type { SceneBeatNodeSnapshot } from "./types";
+import { ResponseTextPreview } from '@/features/response-rules/ResponseTextPreview';
 
 interface SceneBeatBlockProps {
   initialSnapshot: SceneBeatNodeSnapshot;
@@ -24,6 +25,7 @@ export function SceneBeatBlock({
   const streaming = useSBStore((s) => s.streaming);
   const streamedText = useSBStore((s) => s.streamedText);
   const streamComplete = useSBStore((s) => s.streamComplete);
+  const formatResponseItalics = useSBStore((s) => s.generationMetadata?.formatResponseItalics);
 
   const storeApi = useSBStoreApi();
   const generation = useSceneBeatGeneration(storeApi);
@@ -57,7 +59,7 @@ export function SceneBeatBlock({
                 className="rounded-md border p-3 md:p-4 bg-muted/20 text-sm md:text-base whitespace-pre-wrap max-h-[300px] md:max-h-[400px] overflow-y-auto"
                 data-testid="scene-beat-output"
               >
-                {streamedText}
+                <ResponseTextPreview text={streamedText} italics={!streaming && formatResponseItalics} />
                 {streaming && (
                   <span className="inline-block w-2 h-4 bg-primary animate-pulse ml-0.5" />
                 )}

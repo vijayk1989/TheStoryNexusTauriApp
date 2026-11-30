@@ -67,6 +67,7 @@ export interface ProseGenerationMetadata {
   promptName: string;
   promptMessages: PromptMessage[];
   mode: "standard" | "regeneration" | "parallel" | "pipeline";
+  formatResponseItalics?: boolean;
 }
 
 // SceneBeat structure
@@ -239,7 +240,21 @@ export interface AIModel {
   enabled: boolean;
 }
 
+export interface ResponseRule {
+  action?: 'replace' | 'italic';
+  id: string;
+  name: string;
+  pattern: string;
+  flags: string;
+  replacement: string;
+  enabled: boolean;
+  sceneBeat: boolean;
+  brainstorm: boolean;
+}
+
 export interface AISettings extends BaseEntity {
+  responseRules?: ResponseRule[];
+  responseRulesSeedVersion?: number;
   openaiKey?: string;
   openrouterKey?: string;
   nanogptKey?: string;
